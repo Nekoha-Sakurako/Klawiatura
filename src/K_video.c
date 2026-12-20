@@ -266,7 +266,8 @@ bypass:
         GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
 #ifdef SDL_PLATFORM_APPLE
         char* vertex_port = shader_port_for_apple(vertex_src, vertex_size);
-        glShaderSource(vertex_shader, 1, &vertex_port, NULL);
+        const char* vertex_port_ptr = vertex_port;
+        glShaderSource(vertex_shader, 1, &vertex_port_ptr, NULL);
         SDL_free(vertex_port);
 #else
         glShaderSource(vertex_shader, 1, &vertex_src, &(GLint){(GLint)vertex_size});
@@ -290,7 +291,8 @@ bypass:
         GLuint fragment_shader = glCreateShader(GL_FRAGMENT_SHADER);
 #ifdef SDL_PLATFORM_APPLE
         char* fragment_port = shader_port_for_apple(fragment_src, fragment_size);
-        glShaderSource(fragment_shader, 1, &fragment_port, NULL);
+        const char* fragment_port_ptr = fragment_port;
+        glShaderSource(fragment_shader, 1, &fragment_port_ptr, NULL);
         SDL_free(fragment_port);
 #else
         glShaderSource(fragment_shader, 1, &fragment_src, &(GLint){(GLint)fragment_size});
