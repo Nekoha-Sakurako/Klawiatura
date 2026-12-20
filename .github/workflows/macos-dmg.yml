@@ -93,6 +93,37 @@ jobs:
           echo "=== codesign verification ==="
           codesign --verify --deep --strict --verbose=2 "$APP"
 
+      - name: Runtime smoke test (diagnostics)
+        run: |
+          set +e
+          echo "=== Launching app binary for 20s, capturing stderr ==="
+          build/Klawiatura.app/Contents/MacOS/Klawiatura > /tmp/klaw.out 2> /tmp/klaw.err &
+          PID=$!
+          sleep 20
+          if kill -0 $PID 2>/dev/null; then
+            echo "=== Process still alive after 20s (expected for a game loop) ==="
+          else
+            echo "=== Process exited within 20s, exit code: ==="
+            wait $PID; echo $?
+          fi
+          kill -9 $PID 2>/dev/null || true
+          wait $PID 2>/dev/null || true
+          echo "=== stdout ==="
+          cat /tmp/klaw.out
+          echo "=== stderr (first 120 lines) ==="
+          head -120 /tmp/klaw.err
+          echo "=== end of diagnostics ==="
+
+      - name: Upload runtime logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Klawiatura-macos-runtime-logs
+          path: |
+            /tmp/klaw.out
+            /tmp/klaw.err
+          if-no-files-found: ignore
+
       - name: Create DMG
         run: |
           set -e
