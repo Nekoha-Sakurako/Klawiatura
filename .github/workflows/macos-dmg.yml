@@ -81,7 +81,17 @@ jobs:
           cp build/gamecontrollerdb.txt "$APP/Contents/MacOS/" 2>/dev/null || true
           cp -R assets/data "$APP/Contents/MacOS/data"
 
+          echo "=== Bundle layout ==="
           ls -R "$APP" | head -50
+
+      - name: Ad-hoc sign app bundle
+        run: |
+          set -e
+          APP="build/Klawiatura.app"
+          # Apple Silicon 强制要求可执行文件带有 ad-hoc 签名（签名时自动包含 arm64 代码签名）
+          codesign --force --deep --sign - --timestamp=none "$APP"
+          echo "=== codesign verification ==="
+          codesign --verify --deep --strict --verbose=2 "$APP"
 
       - name: Create DMG
         run: |
