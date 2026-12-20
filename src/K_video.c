@@ -167,12 +167,16 @@ void video_init(Bool force_shader) {
         goto bypass;
     }
 
+#if !defined(SDL_PLATFORM_APPLE)
+    // macOS 的 OpenGL 3.3 Core 不暴露这些 ARB 扩展标记（功能已内建进 3.3），
+    // 上面的 GLAD_GL_VERSION_3_3 检查已足够覆盖它们。
     CHECK_GL_EXTENSION(GLAD_GL_ARB_vertex_array_object);
     CHECK_GL_EXTENSION(GLAD_GL_ARB_vertex_buffer_object);
     CHECK_GL_EXTENSION(GLAD_GL_ARB_framebuffer_object);
     CHECK_GL_EXTENSION(GLAD_GL_ARB_shader_objects);
     CHECK_GL_EXTENSION(GLAD_GL_ARB_vertex_shader);
     CHECK_GL_EXTENSION(GLAD_GL_ARB_fragment_shader);
+#endif
 #endif
 
 bypass:
