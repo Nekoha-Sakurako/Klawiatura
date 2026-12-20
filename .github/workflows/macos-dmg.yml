@@ -1,0 +1,98 @@
+name: Build macOS DMG (Apple Silicon)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build macOS DMG (arm64)
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show toolchain versions
+        run: |
+          xcodebuild -version
+          sw_vers
+          cmake --version
+          ninja --version
+
+      - name: Install dependencies (Homebrew)
+        run: brew install ninja
+
+      - name: Configure
+        run: |
+          cmake -G Ninja -S . -B build \
+            -D CMAKE_BUILD_TYPE=Release \
+            -D CMAKE_OSX_ARCHITECTURES=arm64 \
+            -D CMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -D KLAW_DISCORD=OFF
+
+      - name: Build
+        run: cmake --build build --target all -- -j
+
+      - name: Assemble app bundle
+        run: |
+          set -e
+          APP="build/Klawiatura.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+
+          cp build/Klawiatura "$APP/Contents/MacOS/Klawiatura"
+          cp build/gamecontrollerdb.txt "$APP/Contents/Resources/" 2>/dev/null || true
+          cp -R assets/data "$APP/Contents/Resources/data"
+          cp assets/soundfont.sf2 "$APP/Contents/Resources/" 2>/dev/null || true
+
+          cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>Klawiatura</string>
+            <key>CFBundleDisplayName</key>
+            <string>Klawiatura</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.toggins.klawiatura</string>
+            <key>CFBundleVersion</key>
+            <string>1.4.0</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.4.0</string>
+            <key>CFBundleExecutable</key>
+            <string>Klawiatura</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>11.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+          </dict>
+          </plist>
+          PLIST
+
+          # 把资源放到可执行文件同目录，SDL_GetBasePath() 会指向 Contents/MacOS
+          cp assets/soundfont.sf2 "$APP/Contents/MacOS/" 2>/dev/null || true
+          cp build/gamecontrollerdb.txt "$APP/Contents/MacOS/" 2>/dev/null || true
+          cp -R assets/data "$APP/Contents/MacOS/data"
+
+          ls -R "$APP" | head -50
+
+      - name: Create DMG
+        run: |
+          set -e
+          DMG="build/Klawiatura-1.4.0-macOS-arm64.dmg"
+          rm -f "$DMG"
+          hdiutil create -volname "Klawiatura" -srcfolder build/Klawiatura.app -ov -format UDZO "$DMG"
+          ls -lh "$DMG"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Klawiatura-macOS-arm64-dmg
+          path: build/*.dmg
