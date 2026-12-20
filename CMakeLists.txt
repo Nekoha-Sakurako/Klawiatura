@@ -230,16 +230,22 @@ target_link_libraries(${PROJECT_NAME} PRIVATE ${LIBS})
 
 if(MSVC)
     target_compile_definitions(${PROJECT_NAME} PRIVATE _CRT_SECURE_NO_WARNINGS)
-else()
+elseif(NOT APPLE)
     target_link_options(${PROJECT_NAME} PRIVATE -static-libgcc -static-libstdc++)
 endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL Release AND NOT MSVC AND NOT EMSCRIPTEN)
-    target_compile_options(${PROJECT_NAME} PRIVATE -ffunction-sections -fdata-sections)
-    target_link_options(${PROJECT_NAME} PRIVATE -Wl,--gc-sections) # -Wl,--icf=all
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_STRIP} $<TARGET_FILE:${PROJECT_NAME}>
-        COMMENT "Stripping release binary")
+    if(APPLE)
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_STRIP} $<TARGET_FILE:${PROJECT_NAME}>
+            COMMENT "Stripping release binary")
+    else()
+        target_compile_options(${PROJECT_NAME} PRIVATE -ffunction-sections -fdata-sections)
+        target_link_options(${PROJECT_NAME} PRIVATE -Wl,--gc-sections) # -Wl,--icf=all
+        add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND ${CMAKE_STRIP} $<TARGET_FILE:${PROJECT_NAME}>
+            COMMENT "Stripping release binary")
+    endif()
 endif()
 
 if(IS_IPO_SUPPORTED)
