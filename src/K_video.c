@@ -119,6 +119,50 @@ static VideoState* video_state = NULL;
     EXPECT((ext), "Missing extension \"" #ext "\". At least OpenGL 3.3 with shader support is required.");
 #endif
 
+#ifdef SDL_PLATFORM_APPLE
+// The bundled shaders are written for OpenGL ES 3.0 (`#version 300 es`), which
+// macOS's desktop OpenGL Core profile rejects. Also, `lowp`/`mediump`/`highp`
+// precision qualifiers are ES-only syntax and invalid in desktop GLSL.
+static char* shader_port_for_apple(const char* src, size_t size) {
+    const size_t cap = size * 2 + 32;
+    char* out = SDL_malloc(cap);
+    EXPECT(out, "Failed to allocate ported shader source");
+
+    // Rewrite the version directive if present. ("#version 330 core" is one
+    // character longer than "#version 300 es", hence the extra capacity.)
+    const char* version = SDL_strstr(src, "#version 300 es");
+    if (version != NULL) {
+        size_t prefix = (size_t)(version - src);
+        SDL_strlcpy(out, src, prefix + 1);
+        SDL_strlcat(out, "#version 330 core", cap);
+        SDL_strlcat(out, version + SDL_strlen("#version 300 es"), cap);
+    } else {
+        SDL_strlcpy(out, src, cap);
+    }
+
+    // Strip precision qualifiers: "lowp ", "mediump ", "highp ".
+    static const char* const quals[] = {"lowp ", "mediump ", "highp "};
+    char* write = out;
+    const char* read = out;
+    while (*read != '\0') {
+        Bool matched = FALSE;
+        for (size_t i = 0; i < SDL_arraysize(quals); i++) {
+            const size_t qlen = SDL_strlen(quals[i]);
+            if (SDL_strncmp(read, quals[i], qlen) == 0) {
+                read += qlen;
+                matched = TRUE;
+                break;
+            }
+        }
+        if (!matched)
+            *write++ = *read++;
+    }
+    *write = '\0';
+
+    return out;
+}
+#endif
+
 void video_init(Bool force_shader) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
 #ifdef SDL_PLATFORM_EMSCRIPTEN
@@ -220,7 +264,13 @@ bypass:
         EXPECT(vertex_src, "Failed to read vertex shader for \"%s\": %s", shader->name, SDL_GetError());
 
         GLuint vertex_shader = glCreateShader(GL_VERTEX_SHADER);
+#ifdef SDL_PLATFORM_APPLE
+        char* vertex_port = shader_port_for_apple(vertex_src, vertex_size);
+        glShaderSource(vertex_shader, 1, &vertex_port, NULL);
+        SDL_free(vertex_port);
+#else
         glShaderSource(vertex_shader, 1, &vertex_src, &(GLint){(GLint)vertex_size});
+#endif
         glCompileShader(vertex_shader);
         SDL_free((void*)vertex_src);
 
@@ -238,7 +288,13 @@ bypass:
         EXPECT(fragment_src, "Failed to read fragment shader for \"%s\": %s", shader->name, SDL_GetError());
 
         GLuint fragment_shader = glCreateShader(GL_FRAGMENT_SHADER);
+#ifdef SDL_PLATFORM_APPLE
+        char* fragment_port = shader_port_for_apple(fragment_src, fragment_size);
+        glShaderSource(fragment_shader, 1, &fragment_port, NULL);
+        SDL_free(fragment_port);
+#else
         glShaderSource(fragment_shader, 1, &fragment_src, &(GLint){(GLint)fragment_size});
+#endif
         glCompileShader(fragment_shader);
         SDL_free((void*)fragment_src);
 
