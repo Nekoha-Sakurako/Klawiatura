@@ -35,7 +35,7 @@ jobs:
             -D KLAW_DISCORD=OFF
 
       - name: Build
-        run: cmake --build build --target all -- -j
+        run: cmake --build build --target all --parallel
 
       - name: Assemble app bundle
         run: |
