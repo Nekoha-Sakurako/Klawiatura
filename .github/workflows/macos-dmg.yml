@@ -93,25 +93,45 @@ jobs:
           echo "=== codesign verification ==="
           codesign --verify --deep --strict --verbose=2 "$APP"
 
+      - name: Verify binary architecture
+        run: |
+          set -e
+          BIN="build/Klawiatura.app/Contents/MacOS/Klawiatura"
+          echo "=== host arch: $(uname -m) ==="
+          file "$BIN"
+          lipo -archs "$BIN" 2>&1 || true
+          if ! lipo -archs "$BIN" 2>/dev/null | grep -q arm64; then
+            echo "ERROR: output binary is not arm64"
+            exit 1
+          fi
+          echo "=== arm64 OK ==="
+
       - name: Runtime smoke test (diagnostics)
         run: |
           set +e
-          echo "=== Launching app binary for 20s, capturing stderr ==="
-          build/Klawiatura.app/Contents/MacOS/Klawiatura > /tmp/klaw.out 2> /tmp/klaw.err &
-          PID=$!
-          sleep 20
-          if kill -0 $PID 2>/dev/null; then
-            echo "=== Process still alive after 20s (expected for a game loop) ==="
+          BIN="build/Klawiatura.app/Contents/MacOS/Klawiatura"
+          HOST="$(uname -m)"
+          echo "=== host arch: $HOST ==="
+          if [ "$HOST" = "arm64" ]; then
+            echo "=== Launching app binary for 20s, capturing stderr ==="
+            "$BIN" > /tmp/klaw.out 2> /tmp/klaw.err &
+            PID=$!
+            sleep 20
+            if kill -0 $PID 2>/dev/null; then
+              echo "=== Process still alive after 20s (expected for a game loop) ==="
+            else
+              echo "=== Process exited within 20s, exit code: ==="
+              wait $PID; echo $?
+            fi
+            kill -9 $PID 2>/dev/null || true
+            wait $PID 2>/dev/null || true
+            echo "=== stdout ==="
+            cat /tmp/klaw.out
+            echo "=== stderr (first 120 lines) ==="
+            head -120 /tmp/klaw.err
           else
-            echo "=== Process exited within 20s, exit code: ==="
-            wait $PID; echo $?
+            echo "=== Skipping runtime smoke test: built arm64 binary cannot run on $HOST runner ==="
           fi
-          kill -9 $PID 2>/dev/null || true
-          wait $PID 2>/dev/null || true
-          echo "=== stdout ==="
-          cat /tmp/klaw.out
-          echo "=== stderr (first 120 lines) ==="
-          head -120 /tmp/klaw.err
           echo "=== end of diagnostics ==="
 
       - name: Upload runtime logs
