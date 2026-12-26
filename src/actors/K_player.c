@@ -71,13 +71,13 @@ Bool hit_player(GameActor* actor) {
     return TRUE;
 }
 
-void kill_player(GameActor* actor) {
+GameActor* kill_player(GameActor* actor) {
     if (actor == NULL || actor->type != ACT_PLAYER)
-        return;
+        return NULL;
 
     GameActor* dead = create_actor(ACT_PLAYER_DEAD, actor->pos);
     if (dead == NULL)
-        return;
+        return NULL;
     dead->player = actor->player;
     align_interp(dead, actor);
 
@@ -121,6 +121,8 @@ void kill_player(GameActor* actor) {
         set_sequence(GS_LOSE, player, 0);
     else
         play_state_sound((player == NULL || player->lives >= 0) ? "lose" : "dead", PLAY_POS, A_ACTOR(dead));
+
+    return dead;
 }
 
 void grow_player(GameActor* actor, GameActor* from, PlayerPowerup powerup) {
@@ -449,7 +451,7 @@ static void tick(GameActor* actor) {
     // DECLARE HERE TO BE USED AFTER `skip_physics`
     const GameState* game_state = gamestate();
     const GameActor *warp = get_actor(VAL(actor, PLAYER_WARP)), *autoscroll = get_actor(game_state->autoscroll),
-                    *water = get_actor(game_state->water);
+                    *water = get_actor(game_state->water), *hazard = get_actor(gamestate()->hazard);
     const Bool was_warping = warp != NULL || ANY_FLAG(actor, FLG_PLAYER_WARP_OUT);
 
     if (ANY_FLAG(actor, FLG_PLAYER_RESPAWNING)) {
@@ -909,7 +911,6 @@ static void tick(GameActor* actor) {
         actor->vel = ovel;
     }
 
-    const GameActor* hazard = get_actor(gamestate()->hazard);
     if (hazard != NULL && hazard->type == ACT_WAVING_LEVEL && !TOUCHING(actor, TOUCH_BOTTOM)) {
         const FVec2 ovel = actor->vel;
         actor->vel = Vsub(hazard->pos, hazard->last_pos);
@@ -977,7 +978,9 @@ static void tick(GameActor* actor) {
     }
 
 skip_physics:
-    if (was_warping && (get_actor(VAL(actor, PLAYER_WARP)) != NULL || ANY_FLAG(actor, FLG_PLAYER_WARP_OUT))) {
+    const Bool is_warping
+        = was_warping && (get_actor(VAL(actor, PLAYER_WARP)) != NULL || ANY_FLAG(actor, FLG_PLAYER_WARP_OUT));
+    if (is_warping) {
         collide_actor(actor);
         FLAG_OFF(actor, FLG_PLAYER_STOMP);
     }
@@ -990,8 +993,8 @@ skip_physics:
 
     player->pos = actor->pos;
 
-    if (actor->pos.y
-        > (((autoscroll == NULL) ? player->bounds.end.y : (autoscroll->pos.y + F_SCREEN_HEIGHT)) + Int2Fx(64)))
+    if ((hazard == NULL || hazard->type != ACT_WAVING_LEVEL || !is_warping)
+        && actor->pos.y > (get_player_view(player).y + F_SCREEN_HEIGHT + Int2Fx(64)))
     {
         kill_player(actor);
     }

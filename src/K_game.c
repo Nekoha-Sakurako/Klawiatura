@@ -373,7 +373,6 @@ static Surface *game_world_surface = NULL, *game_surface = NULL;
 static GekkoSession* game_session = NULL;
 static Uint8 game_session_sync[MAX_PEERS][2] = {0};
 
-GameContext queue_game_context = {0};
 static GameContext game_context = {0};
 
 static LevelInfo* level_info = NULL;
@@ -463,6 +462,10 @@ void poll_game() {
 
 float frames_ahead() {
     return (game_session == NULL) ? 0.f : gekko_frames_ahead(game_session);
+}
+
+const Uint8* read_replay_from_game(Uint32* size) {
+    return gekko_peek_recording(game_session, size);
 }
 
 void boot_from_game(const char* reason) {
@@ -762,12 +765,10 @@ static void load_level(TinyHash key) {
             yyjson_val* jvalue = yyjson_arr_get(jvalues, j);
 
             const ActorValue idx = (ActorValue)yyjson_get_uint(yyjson_arr_get(jvalue, 0));
-            if (idx < 0 || idx >= MAX_VALUES) {
+            if (idx < 0 || idx >= MAX_VALUES)
                 WTF("Invalid value index %i for actor %" SDL_PRIu64 " type %u", idx, i, type);
-                continue;
-            }
-
-            actor->values[idx] = (ActorValue)yyjson_get_sint(yyjson_arr_get(jvalue, 1));
+            else
+                actor->values[idx] = (ActorValue)yyjson_get_sint(yyjson_arr_get(jvalue, 1));
         }
 
         actor->flags |= yyjson_get_uint(yyjson_obj_get(jval2, "flags"));
@@ -802,7 +803,9 @@ void start_game(const GameContext* ctx) {
 
     // Session
     const Bool spectating = i_am_spectating();
-    gekko_create(&game_session, spectating ? GekkoSpectateSession : GekkoGameSession);
+    gekko_create(&game_session, spectating
+                                    ? GekkoSpectateSession
+                                    : ((get_replay_state() == RPS_PLAYING) ? GekkoReplaySession : GekkoGameSession));
     SDL_zeroa(game_session_sync);
 
     GekkoConfig cfg = {0};
@@ -855,6 +858,15 @@ void start_game(const GameContext* ctx) {
 
     for (PlayerID i = 0; i < game_context.num_players; i++)
         respawn_player(get_player(i));
+
+    if (can_record_replay()) {
+        gekko_start_recording(game_session, FALSE, FALSE);
+        gekko_record_checksums(game_session, 1);
+    } else if (get_replay_state() == RPS_PLAYING) {
+        Uint32 rsize = 0;
+        const Uint8* rdata = read_replay(&rsize);
+        gekko_load_replay(game_session, rdata, rsize);
+    }
 }
 
 static void nuke_game_state() {
@@ -1285,16 +1297,7 @@ void tick_game() {
     if (game_session == NULL)
         return;
 
-    if (get_replay_state() == RPS_PLAYING) {
-        const GameInput* input = read_replay();
-        if (input == NULL) {
-            boot_to_menu(LFMT("message.replay_ended"));
-            return;
-        }
-
-        for (PlayerID i = 0; i < game_context.num_players; i++)
-            gekko_add_local_input(game_session, i, (void*)&input[i]);
-    } else {
+    if (get_replay_state() != RPS_PLAYING) {
         // Since this isn't a replay, we can freely change levels/worlds.
         if (game_state->flags & GF_END) {
             if (!is_leader())
@@ -1397,6 +1400,8 @@ void tick_game() {
 
             gekko_add_local_input(game_session, local_player, &input);
         }
+    } else {
+        // TODO: add replay controls
     }
 
     net_flush();
@@ -1408,6 +1413,8 @@ void tick_game() {
         switch (event->type) {
         case GekkoDesyncDetected: {
             struct GekkoDesynced desync = event->data.desynced;
+
+            WTF("GAME DESYNC");
             WTF("Tick: %i", desync.frame);
             WTF("Local Checksum: %i", desync.local_checksum);
             WTF("Remote Checksum: %i", desync.remote_checksum);
@@ -1451,6 +1458,22 @@ void tick_game() {
             return;
         }
 
+        case GekkoReplayDesync: {
+            struct GekkoReplayDesynced desync = event->data.replay_desynced;
+
+            WTF("REPLAY DESYNC");
+            WTF("Tick: %i", desync.frame);
+            WTF("Game checksum: %u", desync.checksum);
+            WTF("Replay checksum: %u", desync.recorded_checksum);
+
+            boot_to_menu(LFMT("message.replay_desynced"));
+            return;
+        }
+
+        case GekkoReplayFinished:
+            boot_to_menu(LFMT("message.replay_ended"));
+            return;
+
         default:
             break;
         }
@@ -1487,27 +1510,6 @@ void tick_game() {
             tick_video_state();
             tick_audio_state(event->data.adv.rolling_back);
 
-            switch (get_replay_state()) {
-            default:
-                break;
-
-            case RPS_RECORDING: {
-                write_replay(event->data.adv.frame, (GameInput*)event->data.adv.inputs, check_game_state());
-                break;
-            }
-
-            case RPS_PLAYING: {
-                const Uint32 game_checksum = check_game_state(), replay_checksum = get_replay_checksum();
-                if (game_checksum == replay_checksum)
-                    break;
-
-                WTF("REPLAY DESYNC");
-                WTF("Game checksum: %u", game_checksum);
-                WTF("Replay checksum: %u", replay_checksum);
-                boot_to_menu(LFMT("message.replay_desynced"));
-                return;
-            }
-            }
             break;
         }
 
@@ -1622,6 +1624,9 @@ static void draw_hud() {
             break;
         case VBT_BIG_BOO:
             batch_sprite("ui/boss/big_boo");
+            break;
+        case VBT_BOWSER_GIGA:
+            batch_sprite("ui/boss/bowser_giga");
             break;
         }
 

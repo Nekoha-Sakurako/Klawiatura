@@ -612,6 +612,17 @@
                 }
             ]
         },
+        "Peach Pipe": {
+            "type": "actor",
+            "id": 172,
+            "sprite": "tiles/pipe/green/v0",
+            "flags": [
+                {
+                    "name": "Gray",
+                    "index": 5
+                }
+            ]
+        },
         "Stone Block": {
             "type": "actor",
             "id": 24,
@@ -820,6 +831,11 @@
                     "type": "fixed"
                 }
             ]
+        },
+        "Boss Bass": {
+            "type": "actor",
+            "id": 148,
+            "sprite": "enemies/bass/0"
         }
     },
 
@@ -1038,7 +1054,8 @@
                     "items": ["Swing"]
                 },
                 "P-Switch",
-                "Waving Level"
+                "Waving Level",
+                "Peach Pipe"
             ]
         },
         {
@@ -1066,6 +1083,10 @@
                 {
                     "name": "Ghosts",
                     "items": ["Boo", "Eerie", "Big Boo"]
+                },
+                {
+                    "name": "Cheep",
+                    "items": ["Boss Bass"]
                 },
                 "Buzzy",
                 "Shy Guy"

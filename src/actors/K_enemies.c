@@ -489,49 +489,96 @@ static void tick_dead(GameActor* actor) {
     move_actor(actor, Vadd(actor->pos, actor->vel));
     actor->vel.y += 13107;
 
-    if (VAL(actor, DEAD_TYPE) == ACT_LAKITU) {
+    switch (VAL(actor, DEAD_TYPE)) {
+    default: {
+        if (below_nearest_view(actor->pos, Int2Fx(128)))
+            FLAG_ON(actor, FLG_DESTROY);
+
+        break;
+    }
+
+    case ACT_LAKITU: {
         if (below_nearest_view(actor->pos, Int2Fx(50))) {
             FLAG_OFF(actor, FLG_VISIBLE);
             actor->vel.y = Fx0;
             ++VAL(actor, DEAD_RESPAWN);
         }
 
-        if (VAL(actor, DEAD_RESPAWN) > 300) {
-            const GamePlayer* nearest = NULL;
-            const PlayerID num_players = gamecontext()->num_players;
-            for (PlayerID i = 0; i < num_players; i++) {
-                const GamePlayer* player = get_player(i);
-                if (player != NULL && (nearest == NULL || nearest->pos.x < player->pos.x))
-                    nearest = player;
-            }
+        if (VAL(actor, DEAD_RESPAWN) <= 300)
+            break;
 
-            if (nearest != NULL) {
-                FVec2 lpos = get_player_view(nearest);
-                if ((gamestate()->flags & GF_STARMAN_RUNNING) && num_players <= 1) {
-                    lpos.x += Int2Fx(800) + Int2Fx(rng(800));
-                    lpos.y += Int2Fx(200) + Int2Fx(rng(300));
-                } else {
-                    lpos.x += F_SCREEN_WIDTH + Int2Fx(200);
-                    lpos.y += Int2Fx(72) + Int2Fx(rng(16));
-                    lpos.y -= Int2Fx(rng(16));
-                }
-
-                GameActor* lakitu = create_actor(ACT_LAKITU, lpos);
-                if (lakitu != NULL) {
-                    VAL(lakitu, LAKITU_SPEED) = VAL(actor, LAKITU_SPEED);
-                    VAL(lakitu, LAKITU_THROW_SPEED) = VAL(actor, LAKITU_THROW_SPEED);
-                    VAL(lakitu, LAKITU_THROW_SPEED2) = VAL(actor, LAKITU_THROW_SPEED2);
-                    VAL(lakitu, LAKITU_AGGRO) = VAL(actor, LAKITU_AGGRO);
-                    VAL(lakitu, LAKITU_AGGRO_START) = VAL(actor, LAKITU_AGGRO_START);
-                    VAL(lakitu, LAKITU_AGGRO_END) = VAL(actor, LAKITU_AGGRO_END);
-                    FLAG_ON(lakitu, actor->flags & (FLG_LAKITU_FAST | FLG_LAKITU_SPAWNED));
-                }
-            }
-
-            FLAG_ON(actor, FLG_DESTROY);
+        const GamePlayer* nearest = NULL;
+        const PlayerID num_players = gamecontext()->num_players;
+        for (PlayerID i = 0; i < num_players; i++) {
+            const GamePlayer* player = get_player(i);
+            if (player != NULL && (nearest == NULL || nearest->pos.x < player->pos.x))
+                nearest = player;
         }
-    } else if (below_nearest_view(actor->pos, Int2Fx(128))) {
+
+        if (nearest != NULL) {
+            FVec2 lpos = get_player_view(nearest);
+            if ((gamestate()->flags & GF_STARMAN_RUNNING) && num_players <= 1) {
+                lpos.x += Int2Fx(800) + Int2Fx(rng(800));
+                lpos.y += Int2Fx(200) + Int2Fx(rng(300));
+            } else {
+                lpos.x += F_SCREEN_WIDTH + Int2Fx(200);
+                lpos.y += Int2Fx(72) + Int2Fx(rng(16));
+                lpos.y -= Int2Fx(rng(16));
+            }
+
+            GameActor* lakitu = create_actor(ACT_LAKITU, lpos);
+            if (lakitu != NULL) {
+                VAL(lakitu, LAKITU_SPEED) = VAL(actor, LAKITU_SPEED);
+                VAL(lakitu, LAKITU_THROW_SPEED) = VAL(actor, LAKITU_THROW_SPEED);
+                VAL(lakitu, LAKITU_THROW_SPEED2) = VAL(actor, LAKITU_THROW_SPEED2);
+                VAL(lakitu, LAKITU_AGGRO) = VAL(actor, LAKITU_AGGRO);
+                VAL(lakitu, LAKITU_AGGRO_START) = VAL(actor, LAKITU_AGGRO_START);
+                VAL(lakitu, LAKITU_AGGRO_END) = VAL(actor, LAKITU_AGGRO_END);
+                FLAG_ON(lakitu, actor->flags & (FLG_LAKITU_FAST | FLG_LAKITU_SPAWNED));
+            }
+        }
+
         FLAG_ON(actor, FLG_DESTROY);
+        break;
+    }
+
+    case ACT_BOSS_BASS: {
+        if (below_nearest_view(actor->pos, Int2Fx(50))) {
+            FLAG_OFF(actor, FLG_VISIBLE);
+            actor->vel.y = Fx0;
+            ++VAL(actor, DEAD_RESPAWN);
+        }
+
+        if (VAL(actor, DEAD_RESPAWN) <= 0)
+            break;
+
+        const GamePlayer* nearest = NULL;
+        const Fixed lend = levelinfo()->size.x - Int2Fx(1200);
+        for (PlayerID i = 0, n = gamecontext()->num_players; i < n; i++) {
+            const GamePlayer* player = get_player(i);
+            if (player != NULL && player->pos.x < lend && (nearest == NULL || nearest->pos.x < player->pos.x))
+                nearest = player;
+        }
+
+        if (nearest == NULL) {
+            VAL(actor, DEAD_RESPAWN) = 0;
+            break;
+        }
+        if (VAL(actor, DEAD_RESPAWN) <= 300)
+            break;
+
+        FVec2 lpos = get_player_view(nearest);
+        lpos.x += F_SCREEN_WIDTH + Int2Fx(200);
+
+        const GameActor* water = get_actor(gamestate()->water);
+        if (water != NULL)
+            lpos.y = water->pos.y;
+
+        create_actor(ACT_BOSS_BASS, lpos);
+
+        FLAG_ON(actor, FLG_DESTROY);
+        break;
+    }
     }
 }
 
