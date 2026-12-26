@@ -977,9 +977,13 @@ static void tick(GameActor* actor) {
         actor->vel.y -= (player->powerup != POW_GREEN_LUI && Fabs(actor->vel.x) < 40960) ? 26214 : FxHalf;
     }
 
-skip_physics:
+    // C11: a label must be followed by a statement, not a declaration.
+    // Declare this before the `skip_physics` label so the goto above keeps its
+    // exact meaning (the value is computed on both paths).
     const Bool is_warping
         = was_warping && (get_actor(VAL(actor, PLAYER_WARP)) != NULL || ANY_FLAG(actor, FLG_PLAYER_WARP_OUT));
+
+skip_physics:
     if (is_warping) {
         collide_actor(actor);
         FLAG_OFF(actor, FLG_PLAYER_STOMP);
